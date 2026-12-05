@@ -3,6 +3,7 @@ package com.ravikanth.jobscheduling.job;
 
 import com.ravikanth.jobscheduling.api.CreateJobRequest;
 import com.ravikanth.jobscheduling.api.JobCreationResult;
+import com.ravikanth.jobscheduling.monitoring.JobEventRecorder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,13 +25,23 @@ class JobServiceTests {
     @Mock
     private JobRepository jobRepository;
 
+    @Mock
+    private JobAttemptRepository jobAttemptRepository;
+
+    @Mock
+    private JobEventRecorder jobEventRecorder;
+
     private JobService jobService;
 
     private CreateJobRequest request;
 
     @BeforeEach
     void setUp() {
-        jobService = new JobService(jobRepository);
+        jobService = new JobService(
+                jobRepository,
+                jobAttemptRepository,
+                jobEventRecorder
+        );
 
         request = new CreateJobRequest(
                 JobType.REPORT_GENERATION,
@@ -47,16 +58,27 @@ class JobServiceTests {
         when(jobRepository.findByIdempotencyKey("test-idempotency-key"))
                 .thenReturn(Optional.empty());
 
-        when(jobRepository.save(any(Job.class)))
+        when(jobRepository.saveAndFlush(any(Job.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         JobCreationResult result = jobService.createJob(request);
 
         assertTrue(result.created());
         assertEquals(JobStatus.SCHEDULED, result.job().status());
-        assertEquals("test-idempotency-key", result.job().idempotencyKey());
+        assertEquals(
+                "test-idempotency-key",
+                result.job().idempotencyKey()
+        );
 
-        verify(jobRepository).save(any(Job.class));
+        verify(jobRepository).saveAndFlush(any(Job.class));
+
+        verify(jobEventRecorder).record(
+                any(UUID.class),
+                eq("JOB_SUBMITTED"),
+                isNull(),
+                isNull(),
+                eq("{}")
+        );
     }
 
     @Test
@@ -81,7 +103,8 @@ class JobServiceTests {
         assertFalse(result.created());
         assertEquals(existingId, result.job().id());
 
-        verify(jobRepository, never()).save(any(Job.class));
+        verify(jobRepository, never()).saveAndFlush(any(Job.class));
+        verifyNoInteractions(jobEventRecorder);
     }
 
     @Test
@@ -113,6 +136,7 @@ class JobServiceTests {
                 () -> jobService.createJob(conflictingRequest)
         );
 
-        verify(jobRepository, never()).save(any(Job.class));
+        verify(jobRepository, never()).saveAndFlush(any(Job.class));
+        verifyNoInteractions(jobEventRecorder);
     }
 }

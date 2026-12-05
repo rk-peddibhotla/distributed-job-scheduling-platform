@@ -1,8 +1,8 @@
-
 package com.ravikanth.jobscheduling.api;
 
 import com.ravikanth.jobscheduling.job.JobService;
 import jakarta.validation.Valid;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,11 +14,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
+@Profile("control-plane")
 @RestController
 @RequestMapping("/api/jobs")
 public class JobController {
@@ -57,10 +59,27 @@ public class JobController {
         return jobService.getJobs(page, size);
     }
 
+    @GetMapping("/summary")
+    public JobSummaryResponse getJobSummary() {
+        return jobService.getJobSummary();
+    }
+
     @GetMapping("/{id}")
     public JobResponse getJobById(@PathVariable UUID id) {
         try {
             return jobService.getJobById(id);
+        } catch (jakarta.persistence.EntityNotFoundException exception) {
+            throw new ResponseStatusException(
+                    NOT_FOUND,
+                    exception.getMessage()
+            );
+        }
+    }
+
+    @GetMapping("/{id}/attempts")
+    public List<JobAttemptResponse> getJobAttempts(@PathVariable UUID id) {
+        try {
+            return jobService.getJobAttempts(id);
         } catch (jakarta.persistence.EntityNotFoundException exception) {
             throw new ResponseStatusException(
                     NOT_FOUND,

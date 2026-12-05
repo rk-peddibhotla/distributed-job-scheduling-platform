@@ -1,4 +1,3 @@
-
 package com.ravikanth.jobscheduling.job;
 
 import jakarta.persistence.Column;
@@ -94,8 +93,93 @@ public class Job {
         this.maxAttempts = maxAttempts;
         this.attemptCount = 0;
         this.idempotencyKey = idempotencyKey;
+
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
+    }
+
+    public void claim(
+            UUID workerId,
+            UUID newLeaseToken,
+            Instant leaseExpiry
+    ) {
+        if (this.status != JobStatus.QUEUED) {
+            throw new IllegalStateException(
+                    "Only queued jobs can be claimed"
+            );
+        }
+
+        this.status = JobStatus.RUNNING;
+        this.attemptCount++;
+        this.leaseOwner = workerId;
+        this.leaseToken = newLeaseToken;
+        this.leaseExpiresAt = leaseExpiry;
+        this.updatedAt = Instant.now();
+        this.lastError = null;
+    }
+
+    public void markSucceeded() {
+        if (this.status != JobStatus.RUNNING) {
+            throw new IllegalStateException(
+                    "Only running jobs can succeed"
+            );
+        }
+
+        Instant now = Instant.now();
+
+        this.status = JobStatus.SUCCEEDED;
+        this.leaseOwner = null;
+        this.leaseToken = null;
+        this.leaseExpiresAt = null;
+        this.nextAttemptAt = null;
+        this.finishedAt = now;
+        this.updatedAt = now;
+        this.lastError = null;
+    }
+
+    public void markRetryWait(
+            String errorMessage,
+            Instant nextAttemptAt
+    ) {
+        if (this.status != JobStatus.RUNNING) {
+            throw new IllegalStateException(
+                    "Only running jobs can enter retry wait"
+            );
+        }
+
+        if (this.attemptCount >= this.maxAttempts) {
+            throw new IllegalStateException(
+                    "Maximum attempts already reached"
+            );
+        }
+
+        this.status = JobStatus.RETRY_WAIT;
+        this.nextAttemptAt = nextAttemptAt;
+        this.lastError = errorMessage;
+        this.leaseOwner = null;
+        this.leaseToken = null;
+        this.leaseExpiresAt = null;
+        this.finishedAt = null;
+        this.updatedAt = Instant.now();
+    }
+
+    public void markFailed(String errorMessage) {
+        if (this.status != JobStatus.RUNNING) {
+            throw new IllegalStateException(
+                    "Only running jobs can fail"
+            );
+        }
+
+        Instant now = Instant.now();
+
+        this.status = JobStatus.FAILED;
+        this.leaseOwner = null;
+        this.leaseToken = null;
+        this.leaseExpiresAt = null;
+        this.finishedAt = now;
+        this.updatedAt = now;
+        this.lastError = errorMessage;
+        this.nextAttemptAt = null;
     }
 
     public UUID getId() {
@@ -165,4 +249,34 @@ public class Job {
     public Instant getFinishedAt() {
         return finishedAt;
     }
+
+
+    public void requeueAfterLeaseExpiry() {
+
+        if (this.status != JobStatus.RUNNING) {
+            throw new IllegalStateException(
+                    "Only running jobs can be recovered");
+        }
+
+        this.status = JobStatus.QUEUED;
+        this.leaseOwner = null;
+        this.leaseToken = null;
+        this.leaseExpiresAt = null;
+        this.nextAttemptAt = null;
+        this.lastError = "Worker lease expired before job completion";
+        this.finishedAt = null;
+        this.updatedAt = Instant.now();
+    }
+
+
+
+
+
+
+
+
+
+
+
+
 }

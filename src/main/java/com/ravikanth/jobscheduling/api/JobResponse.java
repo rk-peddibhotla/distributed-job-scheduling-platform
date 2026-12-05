@@ -1,3 +1,4 @@
+
 package com.ravikanth.jobscheduling.api;
 
 import com.ravikanth.jobscheduling.job.Job;
@@ -6,11 +7,13 @@ import com.ravikanth.jobscheduling.job.JobStatus;
 import com.ravikanth.jobscheduling.job.JobType;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 public record JobResponse(
         UUID id,
         JobType jobType,
+        Map<String, Object> payload,
         JobPriority priority,
         JobStatus status,
         Instant scheduledAt,
@@ -23,6 +26,7 @@ public record JobResponse(
         return new JobResponse(
                 job.getId(),
                 job.getJobType(),
+                job.getPayload(),
                 job.getPriority(),
                 job.getStatus(),
                 job.getScheduledAt(),
